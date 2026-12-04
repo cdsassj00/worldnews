@@ -261,7 +261,7 @@ interface KisCall {
   trId: string;
   query?: Record<string, string>;
   body?: Record<string, unknown>;
-  /** 주문 API는 hashkey 헤더를 함께 보낸다 */
+  /** 예전 hashkey 헤더 여부 — KIS 가 폐지해 지금은 무시한다(kisCall 참고) */
   useHashkey?: boolean;
   token?: string;
 }
@@ -402,26 +402,6 @@ export async function kisToken(env: Env, cfg: KisConfig): Promise<string> {
   return token;
 }
 
-async function hashkey(env: Env, cfg: KisConfig, body: Record<string, unknown>): Promise<string> {
-  const res = await transportRequest(
-    env,
-    cfg,
-    "POST",
-    "/uapi/hashkey",
-    {
-      "content-type": "application/json; charset=utf-8",
-      appkey: cfg.appKey,
-      appsecret: cfg.appSecret,
-    },
-    JSON.stringify(body),
-  );
-  const hash = res.json["HASH"];
-  if (typeof hash !== "string") {
-    throw new ApiError(502, "kis_hashkey_failed", { status: res.status, detail: res.json });
-  }
-  return hash;
-}
-
 export async function kisCall(env: Env, cfg: KisConfig, call: KisCall): Promise<Record<string, unknown>> {
   const token = call.token ?? (await kisToken(env, cfg));
   const qs = call.query ? `?${new URLSearchParams(call.query).toString()}` : "";
@@ -435,7 +415,9 @@ export async function kisCall(env: Env, cfg: KisConfig, call: KisCall): Promise<
     tr_id: call.trId,
     custtype: "P",
   };
-  if (call.useHashkey && call.body) headers["hashkey"] = await hashkey(env, cfg, call.body);
+  /* hashkey 헤더는 보내지 않는다. 2026-12-03 KIS 가 /uapi/hashkey 를 폐지했다
+   * (EGW00318 "Hashkey는 더이상 사용하지 않습니다. 해당 값 없이 주문 처리가능합니다").
+   * 그날부터 이 호출이 실패하면서 매수·매도 주문이 전부 막혔다(미국 59건, 매도 포함). */
 
   const res = await transportRequest(env, cfg, call.method, `${call.path}${qs}`, headers, bodyText);
   const rtCd = res.json["rt_cd"];
